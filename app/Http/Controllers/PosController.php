@@ -152,6 +152,8 @@ class PosController extends Controller
             $productsQuery->where('branch_id', $branchId);
         }
 
+        $customerGroups = CustomerGroup::orderBy('id')->get();
+
         $products = $productsQuery
             ->with(['category', 'productPrices'])
             ->orderBy('name')
@@ -181,13 +183,20 @@ class PosController extends Controller
             }
         }
 
-        $products = $products->map(function (Product $product) use ($otherStockMap) {
+        $products = $products->map(function (Product $product) use ($otherStockMap, $customerGroups) {
             $basePrice = (float) $product->selling_price;
             $product->base_price = $basePrice;
             $product->original_selling_price = $basePrice;
             $product->selling_price = $basePrice;
             $product->price = $basePrice;
             $product->other_branch_stock = $otherStockMap[$product->sku] ?? [];
+
+            $pricesByGroup = ['' => $basePrice];
+            foreach ($customerGroups as $group) {
+                $pricesByGroup[(string) $group->id] = (float) $product->getPriceForGroup((int) $group->id);
+            }
+            $product->setAttribute('prices_by_group', $pricesByGroup);
+            $product->unsetRelation('productPrices');
 
             return $product;
         });
@@ -231,7 +240,7 @@ class PosController extends Controller
             'products' => $products,
             'categories' => $categories,
             'customers' => $customers,
-            'customerGroups' => CustomerGroup::orderBy('id')->get(),
+            'customerGroups' => $customerGroups,
             'previewToken' => $token,
             'currentUser' => $user,
             'operatingBranch' => $operatingBranch,

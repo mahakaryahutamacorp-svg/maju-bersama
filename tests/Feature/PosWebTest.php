@@ -8,7 +8,9 @@ use App\Models\ChartOfAccount;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\JournalHeader;
+use App\Models\PriceLevel;
 use App\Models\Product;
+use App\Models\ProductPrice;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
@@ -83,6 +85,26 @@ class PosWebTest extends TestCase
         $response->assertSee('Makanan Ringan');
         $response->assertSee('Keripik Singkong Balado');
         $response->assertSee('Scan Barcode');
+    }
+
+    public function test_cashier_can_filter_catalog_between_retail_and_wholesale_prices(): void
+    {
+        $grosir = CustomerGroup::create(['name' => 'Grosir']);
+        ProductPrice::create([
+            'product_id' => $this->product->id,
+            'price_level_id' => PriceLevel::where('name', 'Harga Grosir')->value('id'),
+            'price' => 12500,
+        ]);
+
+        $response = $this->actingAs($this->cashier)->get('/pos');
+
+        $response->assertOk();
+        $response->assertSee('Filter harga');
+        $response->assertSee('id="pos-price-filter"', false);
+        $response->assertSee('Harga Ecer');
+        $response->assertSee('prices_by_group', false);
+        $response->assertSee('\u0022\u0022:15000', false);
+        $response->assertSee('\u0022'.$grosir->id.'\u0022:12500', false);
     }
 
     public function test_cashier_can_view_thermal_receipt(): void

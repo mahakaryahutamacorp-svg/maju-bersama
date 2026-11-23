@@ -166,6 +166,26 @@
                         </div>
                     </div>
 
+                    <div class="mt-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                        <label for="pos-price-filter" class="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                            Filter harga
+                        </label>
+                        <select
+                            id="pos-price-filter"
+                            x-model="customerGroupId"
+                            @change="onCustomerGroupChange()"
+                            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 sm:max-w-xs"
+                        >
+                            <option value="">Harga Ecer</option>
+                            <template x-for="g in customerGroups" :key="'price-filter-' + g.id">
+                                <option :value="g.id" x-text="priceTierLabel(g)"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <p class="mt-1.5 text-[11px] text-slate-500">
+                        Pilih kategori harga saat pembeli menanyakan harga produk. Harga di katalog dan keranjang mengikuti pilihan ini.
+                    </p>
+
                     <!-- Notifikasi Flash Sukses Scan Barcode -->
                     <div 
                         x-show="scanNotification" 
@@ -220,6 +240,7 @@
 
                             <div class="mt-3 flex items-end justify-between gap-2 border-t border-slate-100 pt-2.5">
                                 <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-wide" :class="customerGroupId ? 'text-emerald-700' : 'text-slate-400'" x-text="activePriceLabel()"></p>
                                     <div class="flex items-baseline gap-1.5 flex-wrap">
                                         <template x-if="product.original_selling_price && product.selling_price < product.original_selling_price">
                                             <span class="text-xs line-through text-slate-400 font-mono" x-text="formatRupiah(product.original_selling_price)"></span>
@@ -330,7 +351,7 @@
                         @change="onCustomerGroupChange()"
                         class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                     >
-                        <option value="">-- Umum / Standar --</option>
+                        <option value="">Harga Ecer</option>
                         <template x-for="g in customerGroups" :key="g.id">
                             <option :value="g.id" x-text="g.name"></option>
                         </template>
@@ -1745,11 +1766,13 @@
                         if (response.ok) {
                             const payload = await response.json();
                             const list = payload.data || [];
+                            const previousPrices = new Map(this.products.map(p => [String(p.id), p.prices_by_group]));
                             this.products = list.map(p => ({
                                 ...p,
                                 price: Number(p.price ?? p.selling_price ?? 0),
                                 base_price: Number(p.base_price ?? p.original_selling_price ?? p.selling_price ?? 0),
                                 original_selling_price: Number(p.original_selling_price ?? p.base_price ?? p.selling_price ?? 0),
+                                prices_by_group: p.prices_by_group || previousPrices.get(String(p.id)) || null,
                             }));
                         }
                     } catch (err) {
@@ -1821,6 +1844,72 @@
                     }
                 },
 
+                priceTierLabel(group) {
+                    const name = (group?.name || '').trim();
+                    const lower = name.toLowerCase();
+                    if (lower.includes('grosir')) return 'Harga Grosir';
+                    if (lower.includes('ecer') || lower.includes('umum') || lower.includes('retail') || lower.includes('standar')) {
+                        return name ? 'Harga Ecer · ' + name : 'Harga Ecer';
+                    }
+                    return name ? 'Harga ' + name : 'Harga Ecer';
+                },
+
+                activePriceLabel() {
+                    if (!this.customerGroupId) return 'Harga Ecer';
+                    const selected = (this.customerGroups || []).find(g => String(g.id) === String(this.customerGroupId));
+                    return selected ? this.priceTierLabel(selected) : (this.customerGroupName ? 'Harga ' + this.customerGroupName : 'Harga Ecer');
+                },
+
+                productAtPriceTier(product, groupKey) {
+                    const map = product?.prices_by_group;
+                    if (!map || map[groupKey] === undefined || map[groupKey] === null) return product;
+                    const price = Number(map[groupKey]);
+                    const base = Number(map[''] ?? product.base_price ?? product.original_selling_price ?? price);
+                    return {
+                        ...product,
+                        selling_price: price,
+                        price,
+                        original_selling_price: base,
+                        base_price: base,
+                    };
+                },
+
+                catalogHasLocalPrices() {
+                    return this.products.some(product => product.prices_by_group);
+                },
+
+                async refreshCatalogPrices() {
+                    this.applyPriceFilter();
+                    if (!this.catalogHasLocalPrices()) {
+                        await this.fetchProducts();
+                    }
+                },
+
+                applyPriceFilter() {
+                    const key = this.customerGroupId ? String(this.customerGroupId) : '';
+                    this.products = this.products.map(product => this.productAtPriceTier(product, key));
+                    this.cart = this.cart.map(item => {
+                        const productId = item.id || item.product?.id;
+                        const source = this.products.find(product => String(product.id) === String(productId));
+                        if (!source) return item;
+                        const price = Number(source.selling_price ?? source.price ?? 0);
+                        const base = Number(source.base_price ?? source.original_selling_price ?? price);
+                        return {
+                            ...item,
+                            price,
+                            base_price: base,
+                            product: {
+                                ...item.product,
+                                selling_price: price,
+                                price,
+                                original_selling_price: base,
+                                base_price: base,
+                            },
+                            subtotal: price * item.quantity,
+                        };
+                    });
+                },
+
                 // Event ketika dropdown tipe pelanggan (customer group) berubah
                 async onCustomerGroupChange() {
                     if (this.customerGroupId) {
@@ -1830,7 +1919,7 @@
                         this.customerGroupName = '';
                     }
 
-                    await this.fetchProducts();
+                    await this.refreshCatalogPrices();
 
                     if (this.cart.length > 0) {
                         await this.recalculateCartPrices();
@@ -1919,7 +2008,7 @@
                         this.customerGroupName = '';
                     }
 
-                    await this.fetchProducts();
+                    await this.refreshCatalogPrices();
 
                     if (this.cart.length > 0) {
                         await this.recalculateCartPrices();
@@ -2042,12 +2131,13 @@
                         return;
                     }
 
-                    const price = Number(product.selling_price ?? product.price ?? 0);
-                    const basePrice = Number(product.original_selling_price ?? product.base_price ?? product.selling_price ?? price);
+                    const priced = this.productAtPriceTier(product, this.customerGroupId ? String(this.customerGroupId) : '');
+                    const price = Number(priced.selling_price ?? priced.price ?? 0);
+                    const basePrice = Number(priced.original_selling_price ?? priced.base_price ?? price);
 
                     this.cart.push({
                         id: product.id,
-                        product: product,
+                        product: priced,
                         price: price,
                         base_price: basePrice,
                         quantity: 1,
@@ -2192,9 +2282,7 @@
                     this.customerOpen = false;
                     this.customerShowAll = false;
 
-                    if (hadPriceTier) {
-                        this.fetchProducts();
-                    }
+                    this.refreshCatalogPrices();
                 },
 
                 async resumeHeldSale(heldId) {
@@ -2220,8 +2308,7 @@
                     this.customerGroupId = held.customerGroupId ? String(held.customerGroupId) : '';
                     this.customerGroupName = held.customerGroupName || '';
                     this.heldListOpen = false;
-
-                    await this.fetchProducts();
+                    await this.refreshCatalogPrices();
                     await this.recalculateCartPrices();
                     this.validateDiscount();
                     this.notifyScan('✓ Transaksi tertunda dilanjutkan' + (held.label ? ': ' + held.label : ''));
