@@ -143,7 +143,11 @@ class PosWebTest extends TestCase
         $response->assertSee('20.000');
         $response->assertSee('format-thermal_24x14', false);
         $response->assertSee('240mm 140mm', false);
+        $response->assertSee('margin: 10mm 5mm 5mm 5mm', false);
         $response->assertSee('items-table', false);
+        $response->assertSee('signature-grid', false);
+        $response->assertSee('CV Maju Bersama');
+        $response->assertSee('Pembeli');
     }
 
     public function test_receipt_defaults_to_thermal_24x14_and_maps_legacy_format(): void

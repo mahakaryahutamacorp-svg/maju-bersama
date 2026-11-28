@@ -234,11 +234,34 @@
             page-break-after: avoid;
         }
 
+        html.format-thermal_24x14 .signature-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px 40px;
+            margin-top: 10px;
+            text-align: center;
+            font-size: 10px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        html.format-thermal_24x14 .signature-space {
+            height: 38px;
+        }
+
+        html.format-thermal_24x14 .signature-line {
+            border-top: 1px solid #000;
+            margin: 0 auto;
+            width: 78%;
+            padding-top: 3px;
+            font-size: 8px;
+        }
+
         @media print {
             html.format-thermal_24x14 {
                 @page {
                     size: 240mm 140mm;
-                    margin: 5mm;
+                    margin: 10mm 5mm 5mm 5mm;
                 }
             }
 
@@ -252,7 +275,7 @@
                 max-width: none;
                 width: 100%;
                 aspect-ratio: auto;
-                padding: 0;
+                padding: 4mm 0 0 0;
             }
         }
 
@@ -398,6 +421,36 @@
             font-size: 11px;
             color: #475569;
             text-align: center;
+        }
+
+        html.format-a4 .signature-grid,
+        html.format-letter .signature-grid,
+        html.format-legal .signature-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 32px 80px;
+            margin-top: 36px;
+            text-align: center;
+            font-size: 12px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        html.format-a4 .signature-space,
+        html.format-letter .signature-space,
+        html.format-legal .signature-space {
+            height: 72px;
+        }
+
+        html.format-a4 .signature-line,
+        html.format-letter .signature-line,
+        html.format-legal .signature-line {
+            border-top: 1px solid #0f172a;
+            margin: 0 auto;
+            width: 70%;
+            padding-top: 6px;
+            font-size: 11px;
+            color: #334155;
         }
 
         @media print {
@@ -588,6 +641,19 @@
             <p class="font-bold">TERIMA KASIH</p>
             <p>Atas kunjungan dan belanja Anda.</p>
             <p style="margin-top: 4px;">Barang yang sudah dibeli tidak dapat ditukar/dikembalikan.</p>
+        </div>
+
+        <div class="signature-grid">
+            <div class="signature-col">
+                <p class="font-bold">CV Maju Bersama</p>
+                <div class="signature-space"></div>
+                <p class="signature-line">( ...................... )</p>
+            </div>
+            <div class="signature-col">
+                <p class="font-bold">Pembeli</p>
+                <div class="signature-space"></div>
+                <p class="signature-line">( ...................... )</p>
+            </div>
         </div>
     </div>
 
