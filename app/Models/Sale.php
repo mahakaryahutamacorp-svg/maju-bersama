@@ -23,6 +23,8 @@ class Sale extends Model
         'tax_total',
         'discount_amount',
         'paid_amount',
+        'cash_paid_amount',
+        'transfer_paid_amount',
         'payment_status',
         'payment_method',
         'status',
@@ -39,6 +41,8 @@ class Sale extends Model
             'tax_total' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'paid_amount' => 'decimal:2',
+            'cash_paid_amount' => 'decimal:2',
+            'transfer_paid_amount' => 'decimal:2',
             'due_date' => 'date',
         ];
     }

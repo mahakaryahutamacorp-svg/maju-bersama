@@ -27,6 +27,13 @@ use Illuminate\View\View;
 
 class PosController extends Controller
 {
+    private const RECEIPT_PRINT_FORMATS = [
+        'thermal_24x14',
+        'a4',
+        'letter',
+        'legal',
+    ];
+
     public function __construct(
         protected CashRegisterShiftService $shiftService,
         protected BranchCashDrawerService $drawers,
@@ -52,6 +59,8 @@ class PosController extends Controller
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
             'due_date' => ['nullable', 'date'],
             'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'cash_paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'transfer_paid_amount' => ['nullable', 'numeric', 'min:0'],
             'idempotency_key' => ['nullable', 'string', 'max:100'],
         ]);
 
@@ -400,7 +409,7 @@ class PosController extends Controller
         $cashTendered = $request->query('cash');
         $changeDue = $request->query('change');
 
-        $isTempo = in_array(strtolower((string) $sale->payment_method), ['tempo', 'piutang', 'kredit'], true);
+        $isTempo = in_array(strtolower((string) $sale->payment_method), ['tempo', 'piutang', 'kredit', 'partial_tempo'], true);
         $downPayment = null;
         $remainingReceivable = null;
         if ($isTempo) {
@@ -419,7 +428,21 @@ class PosController extends Controller
             'isTempo' => $isTempo,
             'downPayment' => $downPayment,
             'remainingReceivable' => $remainingReceivable,
+            'printFormat' => $this->resolveReceiptPrintFormat($request->query('format')),
         ]);
+    }
+
+    private function resolveReceiptPrintFormat(?string $format): string
+    {
+        if (in_array($format, ['thermal_58', 'thermal_80'], true)) {
+            return 'thermal_24x14';
+        }
+
+        if ($format !== null && in_array($format, self::RECEIPT_PRINT_FORMATS, true)) {
+            return $format;
+        }
+
+        return 'thermal_24x14';
     }
 
     /**

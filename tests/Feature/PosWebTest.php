@@ -141,6 +141,65 @@ class PosWebTest extends TestCase
         $response->assertSee('30.000');
         $response->assertSee('50.000');
         $response->assertSee('20.000');
+        $response->assertSee('format-thermal_24x14', false);
+        $response->assertSee('240mm 140mm', false);
+        $response->assertSee('items-table', false);
+    }
+
+    public function test_receipt_defaults_to_thermal_24x14_and_maps_legacy_format(): void
+    {
+        $sale = Sale::create([
+            'branch_id' => $this->branch->id,
+            'receipt_number' => 'INV-20261128-0001',
+            'total_amount' => 15000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+            'created_by' => $this->cashier->id,
+        ]);
+
+        SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $this->product->id,
+            'quantity' => 1,
+            'price' => 15000,
+            'subtotal' => 15000,
+        ]);
+
+        $legacy = $this->actingAs($this->cashier)->get("/pos/receipt/{$sale->receipt_number}?format=thermal_58");
+        $legacy->assertOk();
+        $legacy->assertSee('format-thermal_24x14', false);
+        $legacy->assertDontSee('58mm', false);
+
+        $invalid = $this->actingAs($this->cashier)->get("/pos/receipt/{$sale->receipt_number}?format=invalid");
+        $invalid->assertOk();
+        $invalid->assertSee('format-thermal_24x14', false);
+    }
+
+    public function test_receipt_supports_home_printer_formats(): void
+    {
+        $sale = Sale::create([
+            'branch_id' => $this->branch->id,
+            'receipt_number' => 'INV-20261128-0002',
+            'total_amount' => 15000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+            'created_by' => $this->cashier->id,
+        ]);
+
+        $a4 = $this->actingAs($this->cashier)->get("/pos/receipt/{$sale->receipt_number}?format=a4");
+        $a4->assertOk();
+        $a4->assertSee('format-a4', false);
+        $a4->assertSee('size: A4 portrait', false);
+
+        $letter = $this->actingAs($this->cashier)->get("/pos/receipt/{$sale->receipt_number}?format=letter");
+        $letter->assertOk();
+        $letter->assertSee('format-letter', false);
+        $letter->assertSee('size: letter portrait', false);
+
+        $legal = $this->actingAs($this->cashier)->get("/pos/receipt/{$sale->receipt_number}?format=legal");
+        $legal->assertOk();
+        $legal->assertSee('format-legal', false);
+        $legal->assertSee('size: legal portrait', false);
     }
 
     public function test_pos_screen_renders_discount_input_and_summary(): void
@@ -153,6 +212,9 @@ class PosWebTest extends TestCase
         $response->assertSee('Diskon Produk:');
         $response->assertSee('toggleItemDiscount(item)', false);
         $response->assertSee('discount_amount: this.lineDiscount(i)', false);
+        $response->assertSee('Format cetak');
+        $response->assertSee('Thermal 24 × 14 cm');
+        $response->assertSee('majubersama_pos_receipt_print_format', false);
     }
 
     public function test_cashier_can_checkout_with_nominal_discount_and_balanced_journal(): void
@@ -262,9 +324,9 @@ class PosWebTest extends TestCase
 
         $response = $this->actingAs($this->cashier)->get("/pos/receipt/{$sale->receipt_number}");
         $response->assertStatus(200);
-        $response->assertSee('SUBTOTAL');
+        $response->assertSee('Subtotal');
         $response->assertSee('30.000');
-        $response->assertSee('DISKON');
+        $response->assertSee('Diskon transaksi');
         $response->assertSee('- Rp 5.000');
         $response->assertSee('TOTAL');
         $response->assertSee('25.000');
@@ -480,6 +542,77 @@ class PosWebTest extends TestCase
 
         // Seimbang
         $this->assertEquals($lines->sum('debit'), $lines->sum('credit'));
+    }
+
+    public function test_cashier_can_checkout_partial_tempo_with_down_payment(): void
+    {
+        ChartOfAccount::updateOrCreate(['code' => '1110'], ['name' => 'Kas', 'type' => 'asset']);
+        ChartOfAccount::updateOrCreate(['code' => '1130'], ['name' => 'Piutang', 'type' => 'asset']);
+        ChartOfAccount::updateOrCreate(['code' => '1210'], ['name' => 'Persediaan', 'type' => 'asset']);
+        ChartOfAccount::updateOrCreate(['code' => '4110'], ['name' => 'Pendapatan', 'type' => 'revenue']);
+        ChartOfAccount::updateOrCreate(['code' => '5100'], ['name' => 'HPP', 'type' => 'expense']);
+
+        $customer = Customer::create([
+            'branch_id' => $this->branch->id,
+            'name' => 'Pak Budi Cicilan',
+            'phone' => '081200000001',
+        ]);
+
+        $dueDate = now()->addDays(14)->toDateString();
+
+        $response = $this->actingAs($this->cashier)->postJson('/pos', [
+            'payment_method' => 'partial_tempo',
+            'customer_id' => $customer->id,
+            'due_date' => $dueDate,
+            'paid_amount' => 10000,
+            'items' => [
+                ['product_id' => $this->product->id, 'quantity' => 2],
+            ],
+        ]);
+
+        $response->assertCreated();
+        $sale = Sale::where('receipt_number', $response->json('receipt_number'))->firstOrFail();
+        $this->assertEquals('partial_tempo', $sale->payment_method);
+        $this->assertEquals('PARTIAL', $sale->payment_status);
+        $this->assertEquals(10000, (float) $sale->paid_amount);
+        $this->assertEquals(30000, (float) $sale->total_amount);
+
+        $journal = JournalHeader::where('reference_number', $sale->receipt_number)->firstOrFail();
+        $cashLine = $journal->journalLines->firstWhere('chart_of_account_id', ChartOfAccount::where('code', '1110')->value('id'));
+        $arLine = $journal->journalLines->firstWhere('chart_of_account_id', ChartOfAccount::where('code', '1130')->value('id'));
+        $this->assertEquals(10000, (float) $cashLine->debit);
+        $this->assertEquals(20000, (float) $arLine->debit);
+    }
+
+    public function test_cashier_can_checkout_split_cash_and_transfer(): void
+    {
+        ChartOfAccount::updateOrCreate(['code' => '1110'], ['name' => 'Kas', 'type' => 'asset']);
+        ChartOfAccount::updateOrCreate(['code' => '1120'], ['name' => 'Bank', 'type' => 'asset']);
+        ChartOfAccount::updateOrCreate(['code' => '1210'], ['name' => 'Persediaan', 'type' => 'asset']);
+        ChartOfAccount::updateOrCreate(['code' => '4110'], ['name' => 'Pendapatan', 'type' => 'revenue']);
+        ChartOfAccount::updateOrCreate(['code' => '5100'], ['name' => 'HPP', 'type' => 'expense']);
+
+        $response = $this->actingAs($this->cashier)->postJson('/pos', [
+            'payment_method' => 'split_cash_transfer',
+            'cash_paid_amount' => 10000,
+            'transfer_paid_amount' => 20000,
+            'items' => [
+                ['product_id' => $this->product->id, 'quantity' => 2],
+            ],
+        ]);
+
+        $response->assertCreated();
+        $sale = Sale::where('receipt_number', $response->json('receipt_number'))->firstOrFail();
+        $this->assertEquals('split_cash_transfer', $sale->payment_method);
+        $this->assertEquals('PAID', $sale->payment_status);
+        $this->assertEquals(10000, (float) $sale->cash_paid_amount);
+        $this->assertEquals(20000, (float) $sale->transfer_paid_amount);
+
+        $journal = JournalHeader::where('reference_number', $sale->receipt_number)->firstOrFail();
+        $cashLine = $journal->journalLines->firstWhere('chart_of_account_id', ChartOfAccount::where('code', '1110')->value('id'));
+        $bankLine = $journal->journalLines->firstWhere('chart_of_account_id', ChartOfAccount::where('code', '1120')->value('id'));
+        $this->assertEquals(10000, (float) $cashLine->debit);
+        $this->assertEquals(20000, (float) $bankLine->debit);
     }
 
     public function test_pos_strictly_scopes_products_to_cashier_branch(): void

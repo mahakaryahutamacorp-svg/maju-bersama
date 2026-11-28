@@ -675,7 +675,7 @@
                     <!-- Metode Pembayaran -->
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Metode Pembayaran</label>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                             <button 
                                 type="button" 
                                 @click="paymentMethod = 'cash'" 
@@ -707,12 +707,30 @@
                                 class="rounded-lg border py-2 text-xs font-bold transition flex items-center justify-center gap-1"
                                 :class="paymentMethod === 'tempo' ? 'border-amber-600 bg-amber-50 text-amber-800 ring-2 ring-amber-500/20' : 'border-amber-300 bg-amber-50/50 text-amber-700 hover:bg-amber-100'"
                             >
-                                <span>⏳ Tempo / Piutang</span>
+                                <span>⏳ Tempo penuh</span>
+                            </button>
+                            <button
+                                type="button"
+                                id="btn-payment-partial-tempo"
+                                @click="selectPartialTempoPayment()"
+                                class="rounded-lg border py-2 text-xs font-bold transition flex items-center justify-center gap-1"
+                                :class="paymentMethod === 'partial_tempo' ? 'border-amber-600 bg-amber-50 text-amber-800 ring-2 ring-amber-500/20' : 'border-amber-200 bg-amber-50/40 text-amber-800 hover:bg-amber-100'"
+                            >
+                                <span>💰 Sebagian bayar</span>
+                            </button>
+                            <button
+                                type="button"
+                                id="btn-payment-split-cash-transfer"
+                                @click="selectSplitCashTransferPayment()"
+                                class="rounded-lg border py-2 text-xs font-bold transition"
+                                :class="paymentMethod === 'split_cash_transfer' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+                            >
+                                💵+💳 Tunai + Transfer
                             </button>
                         </div>
 
                         <!-- Template Khusus Metode Pembayaran Tempo / Piutang -->
-                        <template x-if="paymentMethod === 'tempo'">
+                        <template x-if="isCreditPaymentMethod()">
                             <div class="mt-3.5 space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs transition duration-200">
                                 <!-- Alert Peringatan jika Belum Memilih Pelanggan -->
                                 <template x-if="!selectedCustomer">
@@ -743,15 +761,49 @@
                                     <svg class="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
-                                    <span>Nominal uang tunai yang diisi di atas akan dihitung sebagai Uang Muka (DP). Isi 0 jika full piutang.</span>
+                                    <span
+                                        x-text="paymentMethod === 'partial_tempo'
+                                            ? 'Isi nominal yang dibayar tunai sekarang. Sisanya otomatis menjadi piutang (wajib ada pelanggan & tanggal jatuh tempo).'
+                                            : 'Nominal uang tunai yang diisi di atas akan dihitung sebagai Uang Muka (DP). Isi 0 jika full piutang.'"
+                                    ></span>
                                 </div>
+                            </div>
+                        </template>
+
+                        <template x-if="paymentMethod === 'split_cash_transfer'">
+                            <div class="mt-3.5 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 text-xs">
+                                <div>
+                                    <label for="input-cash-paid-split" class="block font-bold text-slate-800 mb-1">Nominal tunai (Rp)</label>
+                                    <input
+                                        type="number"
+                                        id="input-cash-paid-split"
+                                        x-model.number="cashPaidAmount"
+                                        min="0"
+                                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono font-bold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                    >
+                                </div>
+                                <div>
+                                    <label for="input-transfer-paid-split" class="block font-bold text-slate-800 mb-1">Nominal transfer (Rp)</label>
+                                    <input
+                                        type="number"
+                                        id="input-transfer-paid-split"
+                                        x-model.number="transferPaidAmount"
+                                        min="0"
+                                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono font-bold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                    >
+                                </div>
+                                <div class="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700">
+                                    <span>Total tunai + transfer</span>
+                                    <span class="font-mono text-indigo-700" x-text="formatRupiah(splitPaymentTotal)"></span>
+                                </div>
+                                <p class="text-[11px] text-rose-700 font-semibold" x-show="!splitPaymentBalanced()" x-text="'Kurang / lebih: ' + formatRupiah(splitPaymentDiff)"></p>
                             </div>
                         </template>
                     </div>
 
                     <!-- Input Tunai / Bayar -->
-                    <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" x-text="paymentMethod === 'tempo' ? 'Uang Muka / DP (Rp)' : 'Tunai / Bayar (Rp)'">Tunai / Bayar (Rp)</label>
+                    <div x-show="paymentMethod !== 'split_cash_transfer'">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" x-text="isCreditPaymentMethod() ? (paymentMethod === 'partial_tempo' ? 'Bayar sekarang (Rp)' : 'Uang Muka / DP (Rp)') : 'Tunai / Bayar (Rp)'">Tunai / Bayar (Rp)</label>
                         <input 
                             type="number" 
                             id="input-cash-tendered"
@@ -762,7 +814,7 @@
                         >
 
                         <!-- Tombol Nominal Cepat -->
-                        <div class="mt-2.5 flex flex-wrap gap-2">
+                        <div class="mt-2.5 flex flex-wrap gap-2" x-show="!isCreditPaymentMethod()">
                             <button 
                                 type="button" 
                                 id="btn-uang-pas"
@@ -817,23 +869,24 @@
                     <div 
                         class="rounded-xl p-4 transition"
                         :class="{
-                            'bg-emerald-50 border border-emerald-200': changeDue >= 0,
-                            'bg-rose-50 border border-rose-200': changeDue < 0
+                            'bg-emerald-50 border border-emerald-200': paymentSummaryPositive(),
+                            'bg-rose-50 border border-rose-200': !paymentSummaryPositive()
                         }"
                     >
                         <div class="flex items-center justify-between">
                             <span 
                                 class="text-xs font-bold uppercase tracking-wider"
-                                :class="changeDue >= 0 ? 'text-emerald-800' : 'text-rose-800'"
+                                :class="paymentSummaryPositive() ? 'text-emerald-800' : 'text-rose-800'"
                             >
-                                <span x-show="paymentMethod === 'tempo'">Sisa Piutang:</span>
-                                <span x-show="paymentMethod !== 'tempo' && changeDue >= 0">Kembalian:</span>
-                                <span x-show="paymentMethod !== 'tempo' && changeDue < 0">Kekurangan Bayar:</span>
+                                <span x-show="isCreditPaymentMethod()">Sisa Piutang:</span>
+                                <span x-show="paymentMethod === 'split_cash_transfer'">Selisih total:</span>
+                                <span x-show="!isCreditPaymentMethod() && paymentMethod !== 'split_cash_transfer' && changeDue >= 0">Kembalian:</span>
+                                <span x-show="!isCreditPaymentMethod() && paymentMethod !== 'split_cash_transfer' && changeDue < 0">Kekurangan Bayar:</span>
                             </span>
                             <span 
                                 class="text-xl font-black font-mono"
-                                :class="changeDue >= 0 ? 'text-emerald-700' : 'text-rose-700'"
-                                x-text="formatRupiah(paymentMethod === 'tempo' ? Math.max(0, grandTotal - tempoDownPayment) : Math.abs(changeDue))"
+                                :class="paymentSummaryPositive() ? 'text-emerald-700' : 'text-rose-700'"
+                                x-text="formatRupiah(paymentSummaryAmount())"
                             ></span>
                         </div>
                     </div>
@@ -855,7 +908,7 @@
                         type="button" 
                         id="btn-process-checkout"
                         @click="processCheckout()" 
-                        :disabled="loading || receiptOpen || cart.length === 0 || (paymentMethod === 'cash' && changeDue < 0)"
+                        :disabled="loading || receiptOpen || cart.length === 0 || !canSubmitCheckout()"
                         class="rounded-xl bg-indigo-600 px-6 py-2.5 text-xs font-bold text-white shadow-md transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-300"
                     >
                         <span x-show="!loading">Selesaikan & Cetak Faktur →</span>
@@ -891,7 +944,7 @@
                             <span>Total Akhir:</span>
                             <span class="font-bold text-slate-900" x-text="formatRupiah(lastSaleTotal)"></span>
                         </div>
-                        <template x-if="lastPaymentMethod === 'tempo'">
+                        <template x-if="lastPaymentMethod === 'tempo' || lastPaymentMethod === 'partial_tempo'">
                             <div class="space-y-2">
                                 <div class="flex justify-between text-slate-600">
                                     <span>Uang Muka (DP):</span>
@@ -903,7 +956,19 @@
                                 </div>
                             </div>
                         </template>
-                        <template x-if="lastPaymentMethod !== 'tempo'">
+                        <template x-if="lastPaymentMethod === 'split_cash_transfer'">
+                            <div class="space-y-2">
+                                <div class="flex justify-between text-slate-600">
+                                    <span>Tunai:</span>
+                                    <span class="font-mono text-slate-800" x-text="formatRupiah(lastSplitCashPaid)"></span>
+                                </div>
+                                <div class="flex justify-between text-slate-600">
+                                    <span>Transfer:</span>
+                                    <span class="font-mono text-slate-800" x-text="formatRupiah(lastSplitTransferPaid)"></span>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="lastPaymentMethod !== 'tempo' && lastPaymentMethod !== 'partial_tempo' && lastPaymentMethod !== 'split_cash_transfer'">
                             <div class="space-y-2">
                                 <div class="flex justify-between text-slate-600">
                                     <span>Tunai / Bayar:</span>
@@ -917,22 +982,77 @@
                         </template>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3 pt-2">
-                        <!-- Tombol Cetak Faktur -->
-                        <button 
-                            type="button" 
-                            @click="printThermalReceipt()" 
+                    <div class="space-y-3 rounded-xl border border-slate-200 bg-white p-3">
+                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Format cetak</p>
+                        <p class="text-[11px] text-slate-500">Pilihan disimpan di perangkat ini. Transaksi berikutnya mencetak otomatis dengan format terakhir.</p>
+
+                        <fieldset class="space-y-2">
+                            <legend class="text-[11px] font-semibold text-indigo-800">Printer thermal toko</legend>
+                            <template x-for="opt in receiptPrintFormats.filter(o => o.group === 'thermal')" :key="opt.id">
+                                <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-100 px-2.5 py-2 hover:bg-slate-50">
+                                    <input
+                                        type="radio"
+                                        name="receipt_print_format"
+                                        class="mt-0.5"
+                                        :value="opt.id"
+                                        x-model="receiptPrintFormat"
+                                        @change="persistReceiptPrintFormat()"
+                                    />
+                                    <span>
+                                        <span class="block text-xs font-semibold text-slate-800" x-text="opt.label"></span>
+                                        <span class="block text-[10px] text-slate-500" x-text="opt.hint"></span>
+                                    </span>
+                                </label>
+                            </template>
+                        </fieldset>
+
+                        <fieldset class="space-y-2 border-t border-slate-100 pt-2">
+                            <legend class="text-[11px] font-semibold text-slate-700">Printer rumahan / kantor</legend>
+                            <template x-for="opt in receiptPrintFormats.filter(o => o.group === 'home')" :key="opt.id">
+                                <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-100 px-2.5 py-2 hover:bg-slate-50">
+                                    <input
+                                        type="radio"
+                                        name="receipt_print_format"
+                                        class="mt-0.5"
+                                        :value="opt.id"
+                                        x-model="receiptPrintFormat"
+                                        @change="persistReceiptPrintFormat()"
+                                    />
+                                    <span>
+                                        <span class="block text-xs font-semibold text-slate-800" x-text="opt.label"></span>
+                                        <span class="block text-[10px] text-slate-500" x-text="opt.hint"></span>
+                                    </span>
+                                </label>
+                            </template>
+                        </fieldset>
+
+                        <fieldset class="border-t border-slate-100 pt-2">
+                            <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-100 px-2.5 py-2 hover:bg-slate-50">
+                                <input
+                                    type="radio"
+                                    name="receipt_print_format"
+                                    class="mt-0.5"
+                                    value="none"
+                                    x-model="receiptPrintFormat"
+                                    @change="persistReceiptPrintFormat()"
+                                />
+                                <span>
+                                    <span class="block text-xs font-semibold text-slate-800">Tanpa cetak otomatis</span>
+                                    <span class="block text-[10px] text-slate-500">Tampilkan modal saja; cetak manual lewat tombol di bawah.</span>
+                                </span>
+                            </label>
+                        </fieldset>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <button
+                            type="button"
+                            @click="printReceipt()"
                             class="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-600 bg-indigo-50 py-3 text-xs font-bold text-indigo-700 shadow-sm transition hover:bg-indigo-100"
                         >
-                            🖨️ Cetak Faktur
+                            Cetak ulang
                         </button>
-
-                        <!-- Tombol Transaksi Baru -->
-                        <button 
-                            type="button" 
-                            @click="resetAfterSale()" 
-                            class="rounded-xl bg-indigo-600 py-3 text-xs font-bold text-white shadow-md transition hover:bg-indigo-500"
-                        >
+                        <button type="button" @click="resetAfterSale()" class="rounded-xl bg-indigo-600 py-3 text-xs font-bold text-white shadow-md transition hover:bg-indigo-500">
                             Transaksi Baru (Esc)
                         </button>
                     </div>
@@ -1519,6 +1639,7 @@
 
                 // Inisialisasi awal Alpine.js
                 init() {
+                    this.receiptPrintFormat = this.loadReceiptPrintFormat();
                     this.heldSales = this.loadHeldSales();
                     window.addEventListener('storage', (event) => {
                         if (event.key === this.heldSalesStorageKey()) {
@@ -1608,6 +1729,8 @@
                 paymentMethod: 'cash',
                 dueDate: '',
                 cashTendered: 0,
+                cashPaidAmount: 0,
+                transferPaidAmount: 0,
                 checkoutError: '',
                 checkoutKey: '',
 
@@ -1625,9 +1748,84 @@
                 lastChangeDue: 0,
                 lastPaymentMethod: 'cash',
                 lastDownPayment: 0,
+                lastSplitCashPaid: 0,
+                lastSplitTransferPaid: 0,
+
+                receiptPrintFormat: 'thermal_24x14',
+                receiptPrintFormatStorageKey: 'majubersama_pos_receipt_print_format',
+                receiptPrintFormats: [
+                    { id: 'thermal_24x14', group: 'thermal', label: 'Thermal 24 × 14 cm', hint: 'Landscape · kertas printer kasir toko' },
+                    { id: 'a4', group: 'home', label: 'Kertas A4', hint: 'Portrait · printer inkjet/laser rumahan' },
+                    { id: 'letter', group: 'home', label: 'Kertas Letter', hint: '8.5″ × 11″ (US)' },
+                    { id: 'legal', group: 'home', label: 'Kertas Legal', hint: '8.5″ × 14″ (US) · banyak baris' },
+                ],
 
                 get tempoDownPayment() {
                     return Math.min(Math.max(0, Number(this.cashTendered) || 0), this.grandTotal);
+                },
+
+                get splitPaymentTotal() {
+                    return this.roundSen(Math.max(0, Number(this.cashPaidAmount) || 0) + Math.max(0, Number(this.transferPaidAmount) || 0));
+                },
+
+                get splitPaymentDiff() {
+                    return this.roundSen(this.grandTotal - this.splitPaymentTotal);
+                },
+
+                isCreditPaymentMethod() {
+                    return ['tempo', 'partial_tempo'].includes(this.paymentMethod);
+                },
+
+                splitPaymentBalanced() {
+                    return Math.abs(this.splitPaymentDiff) < 0.005;
+                },
+
+                selectPartialTempoPayment() {
+                    this.paymentMethod = 'partial_tempo';
+                    this.cashTendered = 0;
+                },
+
+                selectSplitCashTransferPayment() {
+                    this.paymentMethod = 'split_cash_transfer';
+                    const half = this.roundSen(this.grandTotal / 2);
+                    this.cashPaidAmount = half;
+                    this.transferPaidAmount = this.roundSen(this.grandTotal - half);
+                },
+
+                paymentSummaryAmount() {
+                    if (this.isCreditPaymentMethod()) {
+                        return Math.max(0, this.grandTotal - this.tempoDownPayment);
+                    }
+                    if (this.paymentMethod === 'split_cash_transfer') {
+                        return Math.abs(this.splitPaymentDiff);
+                    }
+                    return Math.abs(this.changeDue);
+                },
+
+                paymentSummaryPositive() {
+                    if (this.paymentMethod === 'split_cash_transfer') {
+                        return this.splitPaymentBalanced();
+                    }
+                    if (this.isCreditPaymentMethod()) {
+                        return true;
+                    }
+                    return this.changeDue >= 0;
+                },
+
+                canSubmitCheckout() {
+                    if (this.paymentMethod === 'cash' && this.changeDue < 0) {
+                        return false;
+                    }
+                    if (this.paymentMethod === 'partial_tempo') {
+                        const paid = this.tempoDownPayment;
+                        if (!this.selectedCustomer || !this.dueDate) return false;
+                        if (paid <= 0 || paid >= this.grandTotal) return false;
+                        return true;
+                    }
+                    if (this.paymentMethod === 'split_cash_transfer') {
+                        return this.splitPaymentBalanced() && this.splitPaymentTotal > 0;
+                    }
+                    return true;
                 },
 
                 newCheckoutKey() {
@@ -2347,6 +2545,8 @@
                     if (this.cart.length === 0) return;
                     this.paymentMethod = 'cash';
                     this.cashTendered = this.grandTotal; // default uang pas
+                    this.cashPaidAmount = 0;
+                    this.transferPaidAmount = 0;
                     this.checkoutError = '';
                     this.checkoutKey = this.newCheckoutKey();
                     this.paymentModalOpen = true;
@@ -2379,7 +2579,6 @@
                         return;
                     }
 
-                    // Validasi khusus transaksi Tempo / Piutang
                     if (this.paymentMethod === 'tempo' && !this.selectedCustomer) {
                         alert('Gagal: Silakan pilih nama pelanggan terlebih dahulu!');
                         return;
@@ -2387,6 +2586,27 @@
 
                     if (this.paymentMethod === 'tempo' && !this.dueDate) {
                         alert('Gagal: Tanggal jatuh tempo wajib diisi!');
+                        return;
+                    }
+
+                    if (this.paymentMethod === 'partial_tempo') {
+                        if (!this.selectedCustomer) {
+                            alert('Gagal: Pilih pelanggan untuk sisa tempo!');
+                            return;
+                        }
+                        if (!this.dueDate) {
+                            alert('Gagal: Tanggal jatuh tempo wajib diisi!');
+                            return;
+                        }
+                        const paid = this.tempoDownPayment;
+                        if (paid <= 0 || paid >= this.grandTotal) {
+                            alert('Nominal bayar sekarang harus lebih dari 0 dan lebih kecil dari total belanja.');
+                            return;
+                        }
+                    }
+
+                    if (this.paymentMethod === 'split_cash_transfer' && !this.splitPaymentBalanced()) {
+                        alert('Jumlah tunai + transfer harus sama dengan total belanja.');
                         return;
                     }
 
@@ -2399,20 +2619,25 @@
                     this.checkoutError = '';
                     if (!this.checkoutKey) this.checkoutKey = this.newCheckoutKey();
 
-                    const isTempo = this.paymentMethod === 'tempo';
+                    const isCredit = this.isCreditPaymentMethod();
+                    const isSplit = this.paymentMethod === 'split_cash_transfer';
                     const checkoutPayload = {
                         customer_id: this.customerId ? Number(this.customerId) : null,
                         customer_group_id: this.customerGroupId ? Number(this.customerGroupId) : null,
                         branch_id: this.branchId,
                         payment_method: this.paymentMethod,
-                        due_date: this.dueDate || null,
+                        due_date: isCredit ? (this.dueDate || null) : null,
                         discount_amount: Number(this.discountAmount || 0),
-                        paid_amount: isTempo ? this.tempoDownPayment : null,
+                        paid_amount: isCredit ? this.tempoDownPayment : (isSplit ? this.splitPaymentTotal : null),
+                        cash_paid_amount: isSplit ? Number(this.cashPaidAmount || 0) : null,
+                        transfer_paid_amount: isSplit ? Number(this.transferPaidAmount || 0) : null,
                         idempotency_key: this.checkoutKey,
                         items: this.checkoutItemsPayload(),
                     };
                     this.lastPaymentMethod = this.paymentMethod;
-                    this.lastDownPayment = isTempo ? this.tempoDownPayment : 0;
+                    this.lastDownPayment = isCredit ? this.tempoDownPayment : 0;
+                    this.lastSplitCashPaid = isSplit ? Number(this.cashPaidAmount || 0) : 0;
+                    this.lastSplitTransferPaid = isSplit ? Number(this.transferPaidAmount || 0) : 0;
 
                     // 1. Percabangan Jika Kondisi Offline
                     if (!navigator.onLine) {
@@ -2508,6 +2733,8 @@
                         this.discountAmount = 0;
                         this.dueDate = '';
 
+                        this.$nextTick(() => this.autoPrintReceiptAfterSale());
+
                     } catch (err) {
                         this.checkoutError = err.message;
                     } finally {
@@ -2581,10 +2808,65 @@
                     return await this.processCheckout();
                 },
 
-                // Cetak Struk Thermal Pop-up Window
+                allowedReceiptPrintFormats() {
+                    return ['thermal_24x14', 'a4', 'letter', 'legal', 'none'];
+                },
+
+                loadReceiptPrintFormat() {
+                    try {
+                        const raw = localStorage.getItem(this.receiptPrintFormatStorageKey) || 'thermal_24x14';
+                        if (raw === 'thermal_58' || raw === 'thermal_80') {
+                            return 'thermal_24x14';
+                        }
+                        if (this.allowedReceiptPrintFormats().includes(raw)) {
+                            return raw;
+                        }
+                    } catch (e) {
+                        console.warn('[POS] Gagal membaca preferensi cetak:', e);
+                    }
+                    return 'thermal_24x14';
+                },
+
+                persistReceiptPrintFormat() {
+                    try {
+                        localStorage.setItem(this.receiptPrintFormatStorageKey, this.receiptPrintFormat);
+                    } catch (e) {
+                        console.warn('[POS] Gagal menyimpan preferensi cetak:', e);
+                    }
+                },
+
+                receiptPrintPopupFeatures() {
+                    const thermal = this.receiptPrintFormat === 'thermal_24x14';
+                    const w = thermal ? 620 : 860;
+                    const h = thermal ? 420 : 900;
+                    return 'width=' + w + ',height=' + h + ',menubar=no,toolbar=no,location=no';
+                },
+
+                printReceipt() {
+                    if (!this.lastReceiptNumber || String(this.lastReceiptNumber).startsWith('OFFLINE-')) {
+                        return;
+                    }
+                    const params = new URLSearchParams({
+                        cash: String(this.lastCashTendered ?? 0),
+                        change: String(this.lastChangeDue ?? 0),
+                        format: this.receiptPrintFormat === 'none' ? 'thermal_24x14' : this.receiptPrintFormat,
+                    });
+                    const url = '/pos/receipt/' + encodeURIComponent(this.lastReceiptNumber) + '?' + params.toString();
+                    window.open(url, 'PosReceiptPrint', this.receiptPrintPopupFeatures());
+                },
+
                 printThermalReceipt() {
-                    const url = '/pos/receipt/' + this.lastReceiptNumber + '?cash=' + this.lastCashTendered + '&change=' + this.lastChangeDue;
-                    window.open(url, 'ThermalReceipt', 'width=350,height=600,menubar=no,toolbar=no,location=no');
+                    return this.printReceipt();
+                },
+
+                autoPrintReceiptAfterSale() {
+                    if (this.receiptPrintFormat === 'none') {
+                        return;
+                    }
+                    if (!this.lastReceiptNumber || String(this.lastReceiptNumber).startsWith('OFFLINE-')) {
+                        return;
+                    }
+                    this.printReceipt();
                 },
 
                 // Reset untuk transaksi baru

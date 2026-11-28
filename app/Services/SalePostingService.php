@@ -29,6 +29,8 @@ class SalePostingService
 {
     private const ACCOUNT_CASH = '1110';
 
+    private const ACCOUNT_BANK = '1120';
+
     private const ACCOUNT_AR = '1130';
 
     private const ACCOUNT_INVENTORY = '1210';
@@ -317,17 +319,61 @@ class SalePostingService
                     ->first();
             }
 
-            $isTempo = in_array(strtolower($paymentMethod), ['tempo', 'piutang', 'kredit']);
-            $paidAmount = $isTempo ? $this->money($data['paid_amount'] ?? 0) : $grandTotal;
+            $methodKey = strtolower($paymentMethod);
+            $isSplitCashTransfer = $methodKey === 'split_cash_transfer';
+            $isTempo = in_array($methodKey, ['tempo', 'piutang', 'kredit', 'partial_tempo'], true);
 
-            if ($isTempo && bccomp($paidAmount, $grandTotal, 2) === 1) {
-                throw ValidationException::withMessages([
-                    'paid_amount' => ['Uang muka (DP) tidak boleh melebihi total belanja.'],
-                ]);
+            $cashPaidAmount = null;
+            $transferPaidAmount = null;
+
+            if ($isSplitCashTransfer) {
+                $cashPaidAmount = $this->money($data['cash_paid_amount'] ?? 0);
+                $transferPaidAmount = $this->money($data['transfer_paid_amount'] ?? 0);
+                $paidAmount = bcadd($cashPaidAmount, $transferPaidAmount, 2);
+
+                if (bccomp($cashPaidAmount, '0.00', 2) !== 1 && bccomp($transferPaidAmount, '0.00', 2) !== 1) {
+                    throw ValidationException::withMessages([
+                        'cash_paid_amount' => ['Masukkan nominal tunai dan/atau transfer.'],
+                    ]);
+                }
+
+                if (bccomp($paidAmount, $grandTotal, 2) !== 0) {
+                    throw ValidationException::withMessages([
+                        'cash_paid_amount' => ['Jumlah tunai + transfer harus sama dengan total belanja.'],
+                    ]);
+                }
+            } elseif ($isTempo) {
+                $paidAmount = $this->money($data['paid_amount'] ?? 0);
+
+                if ($methodKey === 'partial_tempo') {
+                    if (! $customerId) {
+                        throw ValidationException::withMessages([
+                            'customer_id' => ['Pilih pelanggan untuk transaksi sebagian bayar (sisa tempo).'],
+                        ]);
+                    }
+                    if (empty($data['due_date'])) {
+                        throw ValidationException::withMessages([
+                            'due_date' => ['Tanggal jatuh tempo wajib diisi.'],
+                        ]);
+                    }
+                    if (bccomp($paidAmount, '0.00', 2) !== 1 || bccomp($paidAmount, $grandTotal, 2) >= 0) {
+                        throw ValidationException::withMessages([
+                            'paid_amount' => ['Nominal bayar sekarang harus lebih dari 0 dan lebih kecil dari total belanja.'],
+                        ]);
+                    }
+                }
+
+                if (bccomp($paidAmount, $grandTotal, 2) === 1) {
+                    throw ValidationException::withMessages([
+                        'paid_amount' => ['Uang muka (DP) tidak boleh melebihi total belanja.'],
+                    ]);
+                }
+            } else {
+                $paidAmount = $grandTotal;
             }
 
             $paymentStatus = match (true) {
-                ! $isTempo, bccomp($paidAmount, $grandTotal, 2) === 0 => 'PAID',
+                $isSplitCashTransfer, ! $isTempo, bccomp($paidAmount, $grandTotal, 2) === 0 => 'PAID',
                 bccomp($paidAmount, '0.00', 2) === 1 => 'PARTIAL',
                 default => 'UNPAID',
             };
@@ -347,6 +393,8 @@ class SalePostingService
                 'tax_total' => $taxTotal,
                 'discount_amount' => $discountAmount,
                 'paid_amount' => $paidAmount,
+                'cash_paid_amount' => $isSplitCashTransfer ? $cashPaidAmount : null,
+                'transfer_paid_amount' => $isSplitCashTransfer ? $transferPaidAmount : null,
                 'payment_status' => $paymentStatus,
                 'payment_method' => $paymentMethod,
                 'due_date' => $data['due_date'] ?? null,
@@ -404,9 +452,38 @@ class SalePostingService
             'description' => 'POS Sale',
         ]);
 
-        $isTempo = in_array(strtolower($sale->payment_method ?? ''), ['tempo', 'piutang', 'kredit']);
+        $methodKey = strtolower($sale->payment_method ?? '');
+        $isTempo = in_array($methodKey, ['tempo', 'piutang', 'kredit', 'partial_tempo'], true);
+        $isSplitCashTransfer = $methodKey === 'split_cash_transfer';
 
-        if ($isTempo) {
+        if ($isSplitCashTransfer) {
+            $cashPaid = $this->money($sale->cash_paid_amount ?? 0);
+            $transferPaid = $this->money($sale->transfer_paid_amount ?? 0);
+            $lines = [];
+
+            if (bccomp($cashPaid, '0.00', 2) === 1) {
+                $lines[] = [
+                    'chart_of_account_id' => $accounts[self::ACCOUNT_CASH]->id,
+                    'debit' => $cashPaid,
+                    'credit' => 0,
+                    'memo' => 'Penjualan POS — bagian tunai',
+                ];
+            }
+
+            if (bccomp($transferPaid, '0.00', 2) === 1) {
+                $bankAccount = ChartOfAccount::firstOrCreate(
+                    ['code' => self::ACCOUNT_BANK],
+                    ['name' => 'Bank', 'type' => 'asset']
+                );
+
+                $lines[] = [
+                    'chart_of_account_id' => $bankAccount->id,
+                    'debit' => $transferPaid,
+                    'credit' => 0,
+                    'memo' => 'Penjualan POS — bagian transfer',
+                ];
+            }
+        } elseif ($isTempo) {
             $downPayment = $this->money($sale->paid_amount ?? 0);
             $receivable = bcsub($grandTotal, $downPayment, 2);
             $lines = [];
