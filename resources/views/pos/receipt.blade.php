@@ -593,57 +593,8 @@
                 <span>Rp {{ $rupiah($realTotal) }}</span>
             </div>
 
-            @if ($isTempo ?? false)
-                <div class="summary-row">
-                    <span>Pembayaran</span>
-                    <span>TEMPO / PIUTANG</span>
-                </div>
-                <div class="summary-row">
-                    <span>Uang muka (DP)</span>
-                    <span>Rp {{ $rupiah($downPayment) }}</span>
-                </div>
-                <div class="summary-row total-row">
-                    <span>Sisa piutang</span>
-                    <span>Rp {{ $rupiah($remainingReceivable) }}</span>
-                </div>
-                @if ($sale->due_date)
-                    <div class="summary-row">
-                        <span>Jatuh tempo</span>
-                        <span>{{ \Illuminate\Support\Carbon::parse($sale->due_date)->format('d/m/Y') }}</span>
-                    </div>
-                @endif
-            @elseif ($isSplitCashTransfer)
-                <div class="summary-row">
-                    <span>Tunai</span>
-                    <span>Rp {{ $rupiah($sale->cash_paid_amount ?? 0) }}</span>
-                </div>
-                <div class="summary-row">
-                    <span>Transfer</span>
-                    <span>Rp {{ $rupiah($sale->transfer_paid_amount ?? 0) }}</span>
-                </div>
-                <div class="summary-row total-row">
-                    <span>Total dibayar</span>
-                    <span>Rp {{ $rupiah($realTotal) }}</span>
-                </div>
-            @else
-                <div class="summary-row">
-                    <span>Tunai / dibayar</span>
-                    <span>Rp {{ $rupiah($cash) }}</span>
-                </div>
-                <div class="summary-row">
-                    <span>Kembalian</span>
-                    <span>Rp {{ $rupiah($change) }}</span>
-                </div>
-            @endif
-        </div>
-
-        <div class="footer-text">
-            <p class="font-bold">TERIMA KASIH</p>
-            <p>Atas kunjungan dan belanja Anda.</p>
-            <p style="margin-top: 4px;">Barang yang sudah dibeli tidak dapat ditukar/dikembalikan.</p>
-        </div>
-
-        <div class="signature-grid">
+        <div 
+        class="signature-grid">
             <div class="signature-col">
                 <p class="font-bold">CV Maju Bersama</p>
                 <div class="signature-space"></div>
