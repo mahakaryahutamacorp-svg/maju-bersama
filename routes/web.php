@@ -36,6 +36,7 @@ use App\Http\Controllers\Web\SalesReturnController;
 use App\Http\Controllers\Web\StockTransferController;
 use App\Http\Controllers\Web\SupplierController;
 use App\Http\Controllers\Web\SupplierPaymentController;
+use App\Http\Controllers\Web\TaxWorkspaceController;
 use App\Http\Controllers\Web\UserController;
 use App\Http\Controllers\Web\WarehouseController;
 use App\Http\Middleware\EnsureCentralAdmin;
@@ -163,6 +164,27 @@ Route::middleware('auth')->group(function () {
             // Purchase Orders & Returns
             Route::resource('purchase-orders', PurchaseOrderController::class);
             Route::resource('purchase-returns', PurchaseReturnController::class);
+
+            // Kertas kerja pajak mandiri. Tidak menulis penjualan atau jurnal kasir.
+            Route::get('tax', [TaxWorkspaceController::class, 'index'])->name('tax.index');
+            Route::get('tax/create', [TaxWorkspaceController::class, 'create'])->name('tax.create');
+            Route::post('tax', [TaxWorkspaceController::class, 'store'])->name('tax.store');
+            Route::get('tax/{taxPeriod}', [TaxWorkspaceController::class, 'show'])->name('tax.show');
+            Route::put('tax/{taxPeriod}/settings', [TaxWorkspaceController::class, 'updateSettings'])->name('tax.settings.update');
+            Route::post('tax/{taxPeriod}/sync', [TaxWorkspaceController::class, 'sync'])->name('tax.sync');
+            Route::put('tax/{taxPeriod}/items/{item}', [TaxWorkspaceController::class, 'updateItem'])->whereNumber('item')->name('tax.items.update');
+            Route::post('tax/{taxPeriod}/items/inclusion', [TaxWorkspaceController::class, 'updateInclusion'])->name('tax.items.inclusion');
+            Route::post('tax/{taxPeriod}/items/{item}/resolve', [TaxWorkspaceController::class, 'resolveItem'])->whereNumber('item')->name('tax.items.resolve');
+            Route::post('tax/{taxPeriod}/manual-items', [TaxWorkspaceController::class, 'storeManualItem'])->name('tax.manual-items.store');
+            Route::delete('tax/{taxPeriod}/items/{item}', [TaxWorkspaceController::class, 'destroyItem'])->whereNumber('item')->name('tax.items.destroy');
+            Route::post('tax/{taxPeriod}/adjustments', [TaxWorkspaceController::class, 'storeAdjustment'])->name('tax.adjustments.store');
+            Route::put('tax/{taxPeriod}/adjustments/{adjustment}', [TaxWorkspaceController::class, 'updateAdjustment'])->whereNumber('adjustment')->name('tax.adjustments.update');
+            Route::delete('tax/{taxPeriod}/adjustments/{adjustment}', [TaxWorkspaceController::class, 'destroyAdjustment'])->whereNumber('adjustment')->name('tax.adjustments.destroy');
+            Route::put('tax/{taxPeriod}/status', [TaxWorkspaceController::class, 'updateStatus'])->name('tax.status.update');
+            Route::post('tax/{taxPeriod}/lock', [TaxWorkspaceController::class, 'lock'])->name('tax.lock');
+            Route::post('tax/{taxPeriod}/reopen', [TaxWorkspaceController::class, 'reopen'])->name('tax.reopen');
+            Route::get('tax/{taxPeriod}/export', [TaxWorkspaceController::class, 'export'])->name('tax.export');
+            Route::get('tax/{taxPeriod}/print', [TaxWorkspaceController::class, 'print'])->name('tax.print');
 
             // Dasbor Akuntansi (4 pilar: kas, jurnal, pengeluaran, laporan)
             Route::get('finance', [FinanceDashboardController::class, 'index'])->name('finance.dashboard');

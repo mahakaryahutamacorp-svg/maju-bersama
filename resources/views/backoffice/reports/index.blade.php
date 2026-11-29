@@ -28,7 +28,7 @@
                class="flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold shadow-xs transition {{ $activeView === 'modules' ? 'border-amber-500 bg-amber-500 text-slate-950' : 'border-slate-300 bg-white text-slate-700 hover:border-amber-400 hover:bg-amber-50' }}">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
                 Modul Laporan
-                <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold {{ $activeView === 'modules' ? 'bg-slate-950/15' : 'bg-slate-100 text-slate-500' }}">15</span>
+                <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold {{ $activeView === 'modules' ? 'bg-slate-950/15' : 'bg-slate-100 text-slate-500' }}">16</span>
             </a>
             <a href="{{ route('reports.index') }}"
                @if ($activeView === 'activity') aria-current="page" @endif
@@ -329,7 +329,7 @@
                                 <p :class="activeTab === 'penjualan' ? 'text-slate-800' : 'text-slate-400'" class="text-[11px] font-normal mt-0.5">Faktur, piutang, retur</p>
                             </div>
                         </div>
-                        <span :class="activeTab === 'penjualan' ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'" class="text-[10px] font-semibold rounded px-1.5 py-0.5">3</span>
+                        <span :class="activeTab === 'penjualan' ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'" class="text-[10px] font-semibold rounded px-1.5 py-0.5">4</span>
                     </button>
 
                     <!-- Tab 3: Pembelian & Hutang -->
@@ -568,7 +568,7 @@
                             </div>
                             <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700 border border-sky-200 w-fit">
                                 <span class="h-1.5 w-1.5 rounded-full bg-sky-500"></span>
-                                3 Laporan Tersedia
+                                4 Laporan Tersedia
                             </span>
                         </div>
 
@@ -593,6 +593,32 @@
                                     </div>
                                     <div class="flex items-center text-slate-400 group-hover:text-amber-600 group-hover:translate-x-1 transition-all pl-4">
                                         <span class="text-xs font-semibold mr-1.5 hidden sm:inline">Buka Laporan</span>
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                        </svg>
+                                    </div>
+                                </div>
+                            </a>
+
+                            <a href="{{ route('backoffice.tax.index') }}" class="group block rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition-all duration-150 hover:border-amber-400 hover:shadow-md hover:bg-amber-50/20">
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-start gap-3.5">
+                                        <div class="rounded-lg bg-amber-100 text-amber-800 p-2.5 mt-0.5 group-hover:scale-105 transition-transform">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l2 2 4-4M7 4h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6a2 2 0 012-2z" />
+                                            </svg>
+                                        </div>
+                                        <div>
+                                            <h4 class="text-sm font-bold text-slate-900 group-hover:text-amber-800 transition-colors">Kelola Laporan Pajak</h4>
+                                            <p class="text-xs text-slate-500 mt-0.5">Kertas kerja CV. Maju Bersama: tarik omzet kasir, sesuaikan mandiri, lalu ekspor. Tidak mengubah Jurnal Umum.</p>
+                                            <div class="mt-2 flex items-center gap-2">
+                                                <span class="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">PPh &amp; PPN</span>
+                                                <span class="rounded bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">Kertas kerja</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center text-slate-400 group-hover:text-amber-600 group-hover:translate-x-1 transition-all pl-4">
+                                        <span class="text-xs font-semibold mr-1.5 hidden sm:inline">Buka</span>
                                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                         </svg>

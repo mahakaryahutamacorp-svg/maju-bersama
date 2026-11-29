@@ -38,7 +38,8 @@
     $isFinanceSummaryActive = $isFinanceActive && ! in_array($financeTab, ['jurnal', 'kas_bank', 'pengeluaran'], true);
     $isFixedAssetsActive = request()->is('backoffice/fixed-assets*');
     $isOpeningBalanceActive = request()->is('backoffice/opening-balances*');
-    $isUangOpen = $isFinanceActive || $isJournalActive || $isCashActive || $isExpensesActive || $isFixedAssetsActive || $isOpeningBalanceActive;
+    $isTaxActive = request()->is('backoffice/tax*');
+    $isUangOpen = $isFinanceActive || $isJournalActive || $isCashActive || $isExpensesActive || $isFixedAssetsActive || $isOpeningBalanceActive || $isTaxActive;
 
     $isProductsActive = request()->is('backoffice/products*');
     $isCategoriesActive = request()->is('backoffice/categories*');
@@ -193,6 +194,7 @@
                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 </x-slot:icon>
                 <x-sidebar.link :href="route('backoffice.finance.dashboard')" :active="$isFinanceSummaryActive">Ringkasan Keuangan</x-sidebar.link>
+                <x-sidebar.link :href="route('backoffice.tax.index')" :active="$isTaxActive">Kelola Pajak</x-sidebar.link>
                 <x-sidebar.link :href="route('backoffice.finance.dashboard', ['tab' => 'kas_bank'])" :active="$isCashActive">Kas &amp; Bank</x-sidebar.link>
                 <x-sidebar.link :href="route('backoffice.finance.dashboard', ['tab' => 'pengeluaran'])" :active="$isExpensesActive">Biaya Operasional</x-sidebar.link>
                 @can('view-accounting')
