@@ -126,6 +126,9 @@ Route::middleware('auth')->group(function () {
         Route::get('products', [ProductController::class, 'index'])
             ->middleware('can:view-sellable-catalog')
             ->name('products.index');
+        Route::get('products/print', [ProductController::class, 'printCatalog'])
+            ->middleware('can:view-sellable-catalog')
+            ->name('products.print');
         // Produk baru langsung terdaftar di semua cabang satu grup, jadi hanya master yang membuatnya.
         Route::middleware('can:manage-master-catalog')->group(function () {
             Route::get('products/check-duplicate', [ProductController::class, 'checkDuplicate'])->name('products.check-duplicate');

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\Category;
+use App\Models\CustomerGroup;
 use App\Models\PriceLevel;
 use App\Models\Product;
 use App\Models\ProductPrice;
@@ -289,7 +290,7 @@ class MultiPriceTest extends TestCase
         ]);
     }
 
-    public function test_product_index_displays_multi_price_badge(): void
+    public function test_product_index_displays_each_selling_price(): void
     {
         $branch = Branch::create(['name' => 'Branch Test', 'code' => 'BT7']);
         $category = Category::create(['name' => 'General']);
@@ -300,21 +301,11 @@ class MultiPriceTest extends TestCase
 
         $eceran = PriceLevel::where('name', 'Harga Eceran')->first();
         $grosir = PriceLevel::where('name', 'Harga Grosir')->first();
+        $umum = CustomerGroup::create(['name' => 'Umum/Retail']);
+        $petani = CustomerGroup::create(['name' => 'Petani']);
+        CustomerGroup::create(['name' => 'Grosir']);
 
-        // Product 1: Single price
-        $singlePriceProduct = Product::withoutGlobalScopes()->create([
-            'branch_id' => $branch->id,
-            'category_id' => $category->id,
-            'sku' => 'SINGLE-01',
-            'name' => 'Produk Single Price',
-            'purchase_price' => 10000,
-            'selling_price' => 15000,
-            'stock' => 10,
-        ]);
-        ProductPrice::create(['product_id' => $singlePriceProduct->id, 'price_level_id' => $eceran->id, 'price' => 15000]);
-
-        // Product 2: Multi price
-        $multiPriceProduct = Product::withoutGlobalScopes()->create([
+        $product = Product::withoutGlobalScopes()->create([
             'branch_id' => $branch->id,
             'category_id' => $category->id,
             'sku' => 'MULTI-01',
@@ -323,13 +314,157 @@ class MultiPriceTest extends TestCase
             'selling_price' => 20000,
             'stock' => 10,
         ]);
-        ProductPrice::create(['product_id' => $multiPriceProduct->id, 'price_level_id' => $eceran->id, 'price' => 20000]);
-        ProductPrice::create(['product_id' => $multiPriceProduct->id, 'price_level_id' => $grosir->id, 'price' => 18000]);
+        ProductPrice::create(['product_id' => $product->id, 'price_level_id' => $eceran->id, 'price' => 40000]);
+        ProductPrice::create(['product_id' => $product->id, 'price_level_id' => $grosir->id, 'price' => 32000]);
+        ProductPrice::create(['product_id' => $product->id, 'customer_group_id' => $umum->id, 'price' => 38000]);
+        ProductPrice::create(['product_id' => $product->id, 'customer_group_id' => $petani->id, 'price' => 35000]);
 
         $response = $this->actingAs($admin)->get(route('backoffice.products.index'));
-        $response->assertStatus(200);
-        $response->assertSee('Produk Single Price');
+        $response->assertOk();
         $response->assertSee('Produk Multi Price Tiered');
-        $response->assertSee('(+ Multi Harga)');
+        $response->assertSee('Grosir');
+        $response->assertSee('Umum');
+        $response->assertSee('Ecer');
+        $response->assertSee('Petani');
+        $response->assertSee('Rp 32.000');
+        $response->assertSee('Rp 38.000');
+        $response->assertSee('Rp 40.000');
+        $response->assertSee('Rp 35.000');
+        $response->assertSee('Cetak Katalog');
+        $response->assertDontSee('(+ Multi Harga)');
+    }
+
+    public function test_catalog_print_includes_only_the_chosen_prices(): void
+    {
+        [$admin, $product] = $this->pricedCatalogProduct();
+
+        $grosirOnly = $this->actingAs($admin)->get(route('backoffice.products.print', [
+            'prices' => ['grosir'],
+        ]));
+        $grosirOnly->assertOk();
+        $grosirOnly->assertSee('Produk Multi Price Tiered');
+        $grosirOnly->assertSee('Harga Grosir');
+        $grosirOnly->assertSee('Rp 32.000');
+        $grosirOnly->assertDontSee('Harga Umum');
+        $grosirOnly->assertDontSee('Harga Ecer');
+        $grosirOnly->assertDontSee('Harga Petani');
+        $grosirOnly->assertDontSee('Rp 40.000');
+        $grosirOnly->assertDontSee('Rp 38.000');
+        $grosirOnly->assertDontSee('Rp 35.000');
+        $grosirOnly->assertDontSee('Harga Beli');
+
+        $ecerOnly = $this->actingAs($admin)->get(route('backoffice.products.print', [
+            'prices' => ['ecer'],
+        ]));
+        $ecerOnly->assertOk();
+        $ecerOnly->assertSee('Harga Ecer');
+        $ecerOnly->assertSee('Rp 40.000');
+        $ecerOnly->assertDontSee('Harga Grosir');
+        $ecerOnly->assertDontSee('Rp 32.000');
+
+        $combined = $this->actingAs($admin)->get(route('backoffice.products.print', [
+            'prices' => ['ecer', 'grosir'],
+        ]));
+        $combined->assertOk();
+        $combined->assertSee('Harga Grosir');
+        $combined->assertSee('Harga Ecer');
+        $combined->assertSee('Rp 32.000');
+        $combined->assertSee('Rp 40.000');
+        $combined->assertDontSee('Harga Petani');
+        $combined->assertDontSee('Rp 35.000');
+        $combined->assertDontSee((string) $product->purchase_price);
+    }
+
+    public function test_catalog_print_keeps_the_catalog_filters_and_branch_scope(): void
+    {
+        [$admin, $branch, $category] = $this->catalogStaff();
+        $otherBranch = Branch::create(['name' => 'Cabang Lain', 'code' => 'CL1']);
+        $this->pricedCatalogProduct($admin, $branch, $category, 'Pupuk Terpilih', 'PILIH-1');
+        Product::withoutGlobalScopes()->create([
+            'branch_id' => $branch->id,
+            'category_id' => $category->id,
+            'sku' => 'LAIN-1',
+            'name' => 'Produk Tidak Ikut Cetak',
+            'purchase_price' => 1000,
+            'selling_price' => 2000,
+            'stock' => 1,
+        ]);
+        Product::withoutGlobalScopes()->create([
+            'branch_id' => $otherBranch->id,
+            'category_id' => $category->id,
+            'sku' => 'CABANG-LAIN',
+            'name' => 'Produk Cabang Lain',
+            'purchase_price' => 1000,
+            'selling_price' => 9000,
+            'stock' => 1,
+        ]);
+
+        $this->actingAs($admin)->get(route('backoffice.products.print', [
+            'prices' => ['ecer'],
+            'search' => 'Terpilih',
+        ]))
+            ->assertOk()
+            ->assertSee('Pupuk Terpilih')
+            ->assertDontSee('Produk Tidak Ikut Cetak')
+            ->assertDontSee('Produk Cabang Lain');
+    }
+
+    public function test_catalog_print_rejects_an_empty_price_selection(): void
+    {
+        [$admin] = $this->catalogStaff();
+
+        $this->actingAs($admin)->get(route('backoffice.products.print', [
+            'prices' => ['bukan-harga'],
+        ]))
+            ->assertRedirect(route('backoffice.products.index'))
+            ->assertSessionHas('error');
+    }
+
+    /**
+     * @return array{0: User, 1: Product}
+     */
+    private function pricedCatalogProduct(?User $admin = null, ?Branch $branch = null, ?Category $category = null, string $name = 'Produk Multi Price Tiered', string $sku = 'MULTI-01'): array
+    {
+        [$admin, $branch, $category] = $admin === null
+            ? $this->catalogStaff()
+            : [$admin, $branch, $category];
+
+        $eceran = PriceLevel::where('name', 'Harga Eceran')->first();
+        $grosirLevel = PriceLevel::where('name', 'Harga Grosir')->first();
+        $umum = CustomerGroup::firstOrCreate(['name' => 'Umum/Retail']);
+        $petani = CustomerGroup::firstOrCreate(['name' => 'Petani']);
+        CustomerGroup::firstOrCreate(['name' => 'Grosir']);
+
+        $product = Product::withoutGlobalScopes()->create([
+            'branch_id' => $branch->id,
+            'category_id' => $category->id,
+            'sku' => $sku,
+            'name' => $name,
+            'unit' => 'PCS',
+            'purchase_price' => 21000,
+            'selling_price' => 20000,
+            'stock' => 10,
+        ]);
+        ProductPrice::create(['product_id' => $product->id, 'price_level_id' => $eceran->id, 'price' => 40000]);
+        ProductPrice::create(['product_id' => $product->id, 'price_level_id' => $grosirLevel->id, 'price' => 32000]);
+        ProductPrice::create(['product_id' => $product->id, 'customer_group_id' => $umum->id, 'price' => 38000]);
+        ProductPrice::create(['product_id' => $product->id, 'customer_group_id' => $petani->id, 'price' => 35000]);
+
+        return [$admin, $product];
+    }
+
+    /**
+     * @return array{0: User, 1: Branch, 2: Category}
+     */
+    private function catalogStaff(): array
+    {
+        $branch = Branch::create(['name' => 'Branch Cetak', 'code' => 'BC1']);
+        $category = Category::create(['name' => 'Pestisida']);
+        $admin = User::factory()->create([
+            'branch_id' => $branch->id,
+            'role' => 'admin',
+        ]);
+
+        return [$admin, $branch, $category];
     }
 }

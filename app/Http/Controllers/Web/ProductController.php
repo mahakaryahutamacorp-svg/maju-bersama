@@ -15,6 +15,7 @@ use App\Services\MasterCatalogService;
 use App\Services\OpeningBalanceService;
 use App\Services\ProductService;
 use App\Services\StockAdjustmentService;
+use App\Support\CatalogSellingPrices;
 use App\Support\DecimalQuantity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -39,6 +40,70 @@ class ProductController extends Controller
      */
     public function index(Request $request): View
     {
+        $listing = $this->catalogListing($request);
+
+        $products = $listing['query']
+            ->withExists(Product::TRANSACTION_RELATIONS)
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('backoffice.products.index', [
+            ...$listing['filters'],
+            'products' => $products,
+            'catalogPrices' => CatalogSellingPrices::columns(),
+        ]);
+    }
+
+    /**
+     * Lembar cetak katalog. Harga yang ikut dicetak dipilih lewat query prices[].
+     */
+    public function printCatalog(Request $request): View|RedirectResponse
+    {
+        $requested = $request->exists('prices')
+            ? array_values((array) $request->input('prices', []))
+            : null;
+        $columns = CatalogSellingPrices::selected($requested);
+
+        if ($requested !== null && $columns === []) {
+            return redirect()
+                ->route('backoffice.products.index', array_filter(
+                    $request->only(['search', 'category_id', 'branch_id', 'tax_status']),
+                    fn (mixed $value): bool => $value !== null && $value !== '',
+                ))
+                ->with('error', 'Pilih minimal satu jenis harga jual untuk dicetak.');
+        }
+
+        $listing = $this->catalogListing($request);
+        $filters = $listing['filters'];
+        $categoryName = $filters['selectedCategoryId']
+            ? $filters['categories']->first(
+                fn ($category): bool => (string) $category->id === (string) $filters['selectedCategoryId']
+            )?->name
+            : null;
+        $branchName = $filters['selectedBranchId']
+            ? $filters['branches']->first(
+                fn ($branch): bool => (string) $branch->id === (string) $filters['selectedBranchId']
+            )?->name
+            : null;
+
+        return view('backoffice.products.print', [
+            ...$filters,
+            'products' => $listing['query']->get(),
+            'catalogPrices' => $columns,
+            'printedAt' => now(),
+            'printCategoryName' => $categoryName ?? ($filters['selectedCategoryId'] ? 'Kategori terpilih' : 'Semua Kategori'),
+            'printBranchName' => $branchName ?? ($filters['isMaster'] ? 'Seluruh Cabang' : ($filters['currentUser']->branch?->name ?? 'Cabang aktif')),
+            'showPrintBranchColumn' => $filters['isMaster'] && ! $filters['selectedBranchId'],
+        ]);
+    }
+
+    /**
+     * Query katalog yang sama untuk layar daftar dan lembar cetak.
+     *
+     * @return array{query: \Illuminate\Database\Eloquent\Builder<Product>, filters: array<string, mixed>}
+     */
+    private function catalogListing(Request $request): array
+    {
         $user = $request->user()->load('branch');
         $isMaster = $user->isMaster();
 
@@ -55,7 +120,6 @@ class ProductController extends Controller
         $query = Product::withoutGlobalScopes()
             ->whereNull('deleted_at')
             ->with(['category', 'branch', 'productPrices'])
-            ->withExists(Product::TRANSACTION_RELATIONS)
             ->when(! $isMaster, fn ($q) => $q->where('branch_id', $user->branch_id))
             ->when($isMaster && $branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->when($categoryId, fn ($q) => $q->where('category_id', $categoryId))
@@ -69,26 +133,26 @@ class ProductController extends Controller
             ->when($taxStatus === 'exempt', fn ($q) => $q->where('is_taxable', false))
             ->orderBy('name');
 
-        $products = $query->paginate(15)->withQueryString();
-
         $branches = $isMaster ? Branch::orderBy('name')->get() : collect([$user->branch]);
         $categories = $this->categoriesFor($isMaster ? $this->branchFromId($branchId) : $user->branch, ! $isMaster || (bool) $branchId);
 
-        return view('backoffice.products.index', [
-            'currentUser' => $user,
-            'isMaster' => $isMaster,
-            'products' => $products,
-            'branches' => $branches,
-            'categories' => $categories,
-            'selectedBranchId' => $branchId,
-            'selectedCategoryId' => $categoryId,
-            'search' => $search,
-            'showTaxFilter' => $showTaxFilter,
-            'taxStatus' => $taxStatus,
-            'canManageCatalog' => $canManageCatalog,
-            'canManageMasterCatalog' => $user->can('manage-master-catalog'),
-            'followerBranchIds' => $this->masterCatalog->followerBranchIds(),
-        ]);
+        return [
+            'query' => $query,
+            'filters' => [
+                'currentUser' => $user,
+                'isMaster' => $isMaster,
+                'branches' => $branches,
+                'categories' => $categories,
+                'selectedBranchId' => $branchId,
+                'selectedCategoryId' => $categoryId,
+                'search' => $search,
+                'showTaxFilter' => $showTaxFilter,
+                'taxStatus' => $taxStatus,
+                'canManageCatalog' => $canManageCatalog,
+                'canManageMasterCatalog' => $user->can('manage-master-catalog'),
+                'followerBranchIds' => $this->masterCatalog->followerBranchIds(),
+            ],
+        ];
     }
 
     /**
